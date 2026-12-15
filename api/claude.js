@@ -23,6 +23,7 @@ import { computeSubscriptionState, isEntitled, OWNER_SUBSCRIPTION_STATE } from "
 import { isAdminUser } from "../lib/adminAccess.js";
 import { canAccessFeature, isMeteredFeature, isUsageTracked, freeMonthlyLimit, plusMonthlyLimit, FEATURES } from "../src/lib/entitlements.js";
 import { buildAnthropicRequest } from "../lib/anthropicRequest.js";
+import { relayAnthropicStream } from "../lib/anthropicStream.js";
 
 // Vercel's Hobby plan defaults serverless functions to a 10-second execution limit — nowhere
 // near enough for web-search-augmented Claude calls (Meals Near You), which can legitimately
@@ -156,6 +157,31 @@ export default async function handler(req, res) {
       },
       body: JSON.stringify(anthropicRequest),
     });
+
+    // Streaming (Coach chat): relay the reply to the app piece by piece as it's written. Errors
+    // Anthropic reports before the reply starts (overloaded, bad request) still come back as
+    // ordinary JSON below, so the app's existing error handling covers them unchanged.
+    if (anthropicRequest.stream && response.ok && response.body) {
+      res.status(200);
+      res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache, no-transform");
+      res.setHeader("X-Accel-Buffering", "no");
+      const send = (event) => res.write(JSON.stringify(event) + "\n");
+      const { ok, usage: u } = await relayAnthropicStream(response.body, send);
+      console.log("claude usage", { feature, stream: true, ok, input: u.input_tokens, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, output: u.output_tokens });
+      // Same rule as the non-streaming path: a monthly use is only spent on a reply that
+      // actually finished.
+      if (ok && usageCountBeforeThisCall !== null) {
+        try {
+          await incrementMonthlyUsage(user.id, feature, usageCountBeforeThisCall);
+        } catch (e) {
+          console.error("failed to record usage increment, serving response anyway", { feature, userId: user.id });
+        }
+      }
+      res.end();
+      return;
+    }
+
     const data = await response.json();
     // Token counts only (no content, no user id) — the raw numbers for checking real per-feature
     // cost and that prompt caching is hitting (cache_read_input_tokens > 0 on later coach turns).
@@ -182,6 +208,13 @@ export default async function handler(req, res) {
     // response body (which could contain the athlete's logged food/workout text or, for the
     // scanner, image data) — enough to debug an outage without logging anything sensitive.
     console.error("claude proxy failed", { feature, userId: user.id });
+    // If a streamed reply had already started, the status line is gone — close the stream with
+    // an error event the app understands instead.
+    if (res.headersSent) {
+      try { res.write(JSON.stringify({ t: "error", message: "The coach stopped mid-reply — please try again." }) + "\n"); } catch { /* connection already closed */ }
+      res.end();
+      return;
+    }
     res.status(500).json({ error: { message: "The AI service didn't respond — please try again." } });
   }
 }
