@@ -25,7 +25,7 @@ function safePlay(el) {
    IntersectionObserver), it pauses again when scrolled away, and people who ask for reduced motion
    get the still poster with a play button instead of autoplay. If the clip fails to load, the
    caller's fallback (the old figure or "coming soon") is rendered instead of a broken player. */
-export function ExerciseDemo({ media, size = 240, fallback = null }) {
+export function ExerciseDemo({ media, size = 240, fallback = null, onError }) {
   const videoRef = useRef(null);
   const [near, setNear] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -88,11 +88,11 @@ export function ExerciseDemo({ media, size = 240, fallback = null }) {
         height={size}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
-        onError={() => setFailed(true)}
+        onError={() => { setFailed(true); onError?.(); }}
         style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
       >
         {near && <source src={media.webm} type="video/webm" />}
-        {near && <source src={media.mp4} type="video/mp4" onError={() => setFailed(true)} />}
+        {near && <source src={media.mp4} type="video/mp4" onError={() => { setFailed(true); onError?.(); }} />}
       </video>
       <button
         type="button"

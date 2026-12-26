@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Camera, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { getExerciseGuidance, EQUIPMENT_COLORS } from "../exerciseData";
-import { POSES_WITH_FINISH, SECONDARY_MUSCLES, ExerciseFigure } from "./ExerciseFigure";
+import { SECONDARY_MUSCLES } from "./ExerciseFigure";
 import { ExerciseDemo } from "./ExerciseDemo";
 import { getExerciseMedia } from "../lib/exerciseMedia";
 
@@ -46,16 +46,12 @@ const SAFETY_NOTES = {
    safety note where one applies, and Add to Workout — stacked on mobile, two-column on wider
    screens via .exercise-detail-layout in GlobalStyle. */
 export function ExerciseDetailCard({ ex, onAdd, onBack, onArchive }) {
-  const [figureState, setFigureState] = useState("start");
-  const hasFinish = POSES_WITH_FINISH.has(ex.pose);
+  const [mediaFailed, setMediaFailed] = useState(false);
   const secondary = SECONDARY_MUSCLES[ex.pose] || [];
   const guidance = getExerciseGuidance(ex);
   const mistakes = guidance.commonMistakes;
   const safety = guidance.safetyNote;
   const tips = guidance.formCues;
-  const mediaApproved = ex.mediaStatus === "approved";
-  // A licensed full-range-of-motion clip, when one exists, replaces the SVG figure and its
-  // start/finish toggle entirely: the clip already shows the whole rep.
   const media = getExerciseMedia(ex);
 
   return (
@@ -65,41 +61,17 @@ export function ExerciseDetailCard({ ex, onAdd, onBack, onArchive }) {
       </button>
 
       <div className="exercise-detail-layout">
-        <div className="exercise-detail-figure" style={{ textAlign: "center" }}>
-          <div style={{ background: "var(--bg-elev2)", borderRadius: 12, padding: 12, display: "flex", justifyContent: "center", alignItems: "center", minHeight: 160 }}>
-            {media ? (
-              <ExerciseDemo media={media} size={260} fallback={mediaApproved ? <ExerciseFigure pose={ex.pose} muscle={ex.muscle} equipment={ex.equipment} size={160} state="start" showLegend /> : null} />
-            ) : mediaApproved ? (
-              <ExerciseFigure pose={ex.pose} muscle={ex.muscle} equipment={ex.equipment} size={160} state={figureState} showLegend />
-            ) : (
-              <div role="img" aria-label="Demonstration coming soon" style={{ color: "var(--ink-dim)", fontSize: 12.5, padding: "24px 12px", textAlign: "center", lineHeight: 1.6 }}>
-                <Camera size={28} style={{ opacity: 0.4, marginBottom: 8 }} />
-                <div>Demonstration coming soon</div>
-                <div style={{ fontSize: 11, marginTop: 4, opacity: 0.8 }}>We'd rather show nothing than an inaccurate movement demo.</div>
-              </div>
-            )}
-          </div>
-          {!media && mediaApproved && hasFinish && (
-            <div role="group" aria-label="View start or finish position" style={{ display: "flex", marginTop: 10, background: "var(--bg-elev2)", borderRadius: 10, padding: 3 }}>
-              {["start", "finish"].map((s) => (
-                <button
-                  key={s}
-                  onClick={() => setFigureState(s)}
-                  aria-pressed={figureState === s}
-                  className="disp"
-                  style={{
-                    flex: 1, padding: "8px 0", borderRadius: 7, border: "none", cursor: "pointer",
-                    fontSize: 11, letterSpacing: "0.03em", minHeight: 44,
-                    background: figureState === s ? "var(--brass)" : "transparent",
-                    color: figureState === s ? "#072016" : "var(--ink-dim)",
-                  }}
-                >
-                  {s}
-                </button>
-              ))}
+        {/* Only a licensed full-range-of-motion clip is shown. Exercises without one skip the media
+            column entirely and lead with the written setup, execution, cues and mistakes: the old
+            hand-drawn SVG figure and its start/finish toggle are no longer used anywhere. If a clip
+            fails to load, the column collapses the same way. */}
+        {media && !mediaFailed && (
+          <div className="exercise-detail-figure" style={{ textAlign: "center" }}>
+            <div style={{ background: "var(--bg-elev2)", borderRadius: 12, padding: 12, display: "flex", justifyContent: "center", alignItems: "center", minHeight: 160 }}>
+              <ExerciseDemo media={media} size={260} onError={() => setMediaFailed(true)} />
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         <div className="exercise-detail-info">
           <div className="disp" style={{ fontSize: 18, marginBottom: 6 }}>{ex.name}</div>
