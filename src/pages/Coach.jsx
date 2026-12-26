@@ -99,6 +99,11 @@ const markdownComponents = {
   },
 };
 
+// A workout reply is a bare JSON object (see coachPrompts.js); prose never starts with "{".
+export function looksLikeWorkoutJson(text) {
+  return /^\s*(```(json)?\s*)?\{/.test(text);
+}
+
 function CoachMessageContent({ content }) {
   return (
     <Suspense fallback={<div style={{ whiteSpace: "pre-wrap" }}>{content}</div>}>
@@ -155,10 +160,12 @@ export function Coach({ profile, workouts, onUpdateProfile, isPremium, onUpgrade
   // The page itself scrolls (plan card above, chat below), so follow new messages only once the
   // user has started chatting this visit — restoring a saved conversation shouldn't yank the page
   // past the plan card on open.
+  // The Coach's reply as it streams in (null when no reply is streaming).
+  const [streamingText, setStreamingText] = useState(null);
   const followChatRef = useRef(false);
   useEffect(() => {
     if (followChatRef.current) scrollRef.current?.lastElementChild?.scrollIntoView?.({ block: "end", behavior: "smooth" });
-  }, [messages, sending]);
+  }, [messages, sending, streamingText]);
 
   // Elapsed-seconds counter for the "Thinking…" indicator — the underlying request can
   // legitimately take 10-20+ seconds (web-search-backed Meals Near You shares this same proxy,
@@ -338,7 +345,16 @@ Use "muscle" values only from: chest, back, shoulders, arms, legs, core. Use ${p
       // starting with "user", which is why the coach silently failed on every message before.
       // The server keeps only the most recent part of a long chat (lib/anthropicRequest.js).
       const apiMessages = toCoachApiMessages(newMessages);
-      const reply = await callClaude(apiMessages, 900, null, system, "coach");
+      // Streamed: the reply appears word by word as it's written, instead of a "Thinking…" wait
+      // for the whole thing. Updates are batched to one per animation frame so a fast stream
+      // doesn't re-render the chat dozens of times a second.
+      let latest = "";
+      let frame = null;
+      const reply = await callClaude(apiMessages, 900, null, system, "coach", (soFar) => {
+        latest = soFar;
+        if (frame == null) frame = requestAnimationFrame(() => { frame = null; setStreamingText(latest); });
+      });
+      if (frame != null) cancelAnimationFrame(frame);
       let parsedWorkout = null;
       if (reply.includes('"type"') && reply.includes('"workout"')) {
         try {
@@ -346,8 +362,10 @@ Use "muscle" values only from: chest, back, shoulders, arms, legs, core. Use ${p
           if (parsed.type === "workout" && Array.isArray(parsed.muscleGroups)) parsedWorkout = parsed;
         } catch (e) { /* not valid JSON, fall through to plain text */ }
       }
+      setStreamingText(null);
       setMessages((m) => [...m, { role: "assistant", content: reply, workout: parsedWorkout }]);
     } catch (e) {
+      setStreamingText(null);
       setLastFailedInput(text);
       setMessages((m) => [...m, { role: "assistant", content: `⚠️ ${e.message || "Something went wrong reaching the coach. Try again in a moment."}`, isError: true }]);
     }
@@ -526,10 +544,16 @@ Use "muscle" values only from: chest, back, shoulders, arms, legs, core. Use ${p
             )}
           </div>
         ))}
-        {sending && (
+        {sending && streamingText && !looksLikeWorkoutJson(streamingText) ? (
+          <div className="chat-bubble-ai" style={{ fontSize: 13.5, lineHeight: 1.5 }}>
+            <CoachMessageContent content={streamingText} />
+          </div>
+        ) : sending && (
           <div className="chat-bubble-ai" style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 6 }} role="status" aria-live="polite">
             <Loader2 size={13} style={{ animation: "spin 1s linear infinite" }} />
-            <span>Thinking{thinkingSeconds > 0 ? ` (${thinkingSeconds}s)` : "…"}</span>
+            {/* A workout comes back as JSON and is shown as a card once complete, so there's
+                nothing readable to stream: keep a progress line up instead of raw JSON. */}
+            <span>{streamingText ? "Building your workout…" : `Thinking${thinkingSeconds > 0 ? ` (${thinkingSeconds}s)` : "…"}`}</span>
           </div>
         )}
         {lastFailedInput && !sending && (

@@ -43,8 +43,12 @@ export function extractClaudeText(data) {
 // state, not a system failure.
 // `system` is a string, or a list of text blocks when part of it should be prompt-cached (see
 // buildCoachSystem). The server picks the model, so none is sent from here.
-export async function callClaude(messages, maxTokens = 1000, tools = null, system = null, feature = "estimate") {
+// Pass `onText` to stream the reply (Coach chat only): it's called with the reply-so-far each time
+// more text arrives, and the returned promise still resolves to the full reply at the end. Errors
+// are thrown exactly as for a non-streamed call, including a reply that breaks off part-way.
+export async function callClaude(messages, maxTokens = 1000, tools = null, system = null, feature = "estimate", onText = null) {
   const body = { max_tokens: maxTokens, messages, feature };
+  if (onText) body.stream = true;
   if (tools) body.tools = tools;
   if (system) body.system = system;
   const controller = new AbortController();
@@ -72,6 +76,21 @@ export async function callClaude(messages, maxTokens = 1000, tools = null, syste
     captureMessage(`AI request failed: ${feature} — ${aborted ? "timeout" : "network error"}`);
     if (aborted) throw new Error("The coach took too long to respond — try again.");
     throw new Error("Couldn't reach the coach — check your connection and try again.");
+  }
+  if (onText && response.ok && (response.headers.get("content-type") || "").includes("application/x-ndjson")) {
+    // The timeout above keeps running while the reply streams in: the server stops at 60s too.
+    try {
+      const text = await readReplyStream(response, onText);
+      record(true, response.status);
+      return text;
+    } catch (e) {
+      record(false, e.name === "AbortError" ? 408 : response.status);
+      captureMessage(`AI request failed: ${feature} — stream ${e.name === "AbortError" ? "timeout" : "interrupted"}`);
+      if (e.name === "AbortError") throw new Error("The coach took too long to respond — try again.");
+      throw e;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
   clearTimeout(timeout);
   let data;
@@ -101,4 +120,47 @@ export async function callClaude(messages, maxTokens = 1000, tools = null, syste
   }
   record(true, response.status);
   return extractClaudeText(data);
+}
+
+// Reads the server's newline-delimited JSON reply stream (see lib/anthropicStream.js).
+async function readReplyStream(response, onText) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let text = "";
+  const handleLine = (line) => {
+    if (!line.trim()) return false;
+    let event;
+    try { event = JSON.parse(line); } catch { return false; }
+    if (event.t === "text" && typeof event.v === "string") {
+      text += event.v;
+      onText(text);
+    } else if (event.t === "error") {
+      throw new Error(event.message || "The coach stopped mid-reply — please try again.");
+    } else if (event.t === "done") {
+      return true;
+    }
+    return false;
+  };
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let nl;
+    while ((nl = buffer.indexOf("\n")) !== -1) {
+      const line = buffer.slice(0, nl);
+      buffer = buffer.slice(nl + 1);
+      if (handleLine(line)) {
+        reader.cancel().catch(() => {});
+        if (!text) throw new Error("No response came back — try again.");
+        return text;
+      }
+    }
+  }
+  if (handleLine(buffer + decoder.decode())) {
+    if (!text) throw new Error("No response came back — try again.");
+    return text;
+  }
+  // The connection closed without a "done" event: the reply was cut off.
+  throw new Error("The coach stopped mid-reply — please try again.");
 }
