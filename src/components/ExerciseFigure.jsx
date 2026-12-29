@@ -1,6 +1,7 @@
 import { useId } from "react";
-import { Camera } from "lucide-react";
+import { Dumbbell } from "lucide-react";
 import { MUSCLE_GROUPS, MUSCLE_POSITIONS } from "../exerciseData";
+import { getExerciseMedia } from "../lib/exerciseMedia";
 
 /* Reusable body silhouette that highlights a single muscle group — used in the exercise library */
 function MuscleIcon({ muscle, size = 46 }) {
@@ -301,20 +302,28 @@ export function ExerciseFigure({ pose, muscle, equipment, size = 90, state = "st
   );
 }
 
-/* Small inline exercise thumbnail (exercise picker rows, active-workout cards) — same media-status
-   gate as the full detail view, just a more compact placeholder, so a pending-media exercise never
-   silently shows an inaccurate demonstration anywhere in the app, not only on its detail page. */
+/* Small inline exercise thumbnail (exercise picker rows, active-workout cards). Shows a still frame
+   from the licensed clip when there is one; otherwise a plain muscle-group tile in the app's style,
+   never the old hand-drawn SVG figure. */
 export function ExerciseThumb({ ex, size = 40 }) {
   if (!ex) return null;
-  if (ex.mediaStatus !== "approved") {
+  const media = getExerciseMedia(ex);
+  if (media) {
+    // A small still frame from the licensed clip (~5 KB WebP), lazy-loaded so a long exercise
+    // list only fetches the rows actually on screen.
     return (
-      <div
-        role="img" aria-label="Demonstration coming soon"
-        style={{ width: size, height: size, borderRadius: 8, background: "var(--bg-elev2)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
-      >
-        <Camera size={Math.max(12, size * 0.35)} color="var(--ink-dim)" style={{ opacity: 0.5 }} />
-      </div>
+      <img
+        src={media.thumb} alt="" loading="lazy" decoding="async" width={size} height={size}
+        style={{ width: size, height: size, borderRadius: 8, objectFit: "cover", background: "var(--bg-elev2)", flexShrink: 0 }}
+      />
     );
   }
-  return <ExerciseFigure pose={ex.pose} muscle={ex.muscle} equipment={ex.equipment} size={size} />;
+  return (
+    <div
+      aria-hidden="true"
+      style={{ width: size, height: size, borderRadius: 8, background: "var(--bg-elev2)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+    >
+      <Dumbbell size={Math.max(12, size * 0.42)} color="var(--brass)" style={{ opacity: 0.75 }} />
+    </div>
+  );
 }
