@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { X, Trophy, Loader2, Plus, ChevronRight, TrendingUp, Search, AlertTriangle, MoreHorizontal, Timer, Zap } from "lucide-react";
+import { X, Trophy, Loader2, Plus, ChevronRight, TrendingUp, Search, AlertTriangle, MoreHorizontal, Timer, Zap, Trash2 } from "lucide-react";
 import { logEvent } from "../lib/analytics";
 import {
   workoutXpBreakdown, evaluatePR, computeStreak, computeWorkoutXp, suggestNextTarget, previousSets
@@ -224,6 +224,7 @@ export function Train({ profile, workouts, session, setSession, onFinish, onDisc
   const [detailEx, setDetailEx] = useState(null);
   const [openCues, setOpenCues] = useState({});
   const [openMenu, setOpenMenu] = useState(null);
+  const [confirmRemoveEx, setConfirmRemoveEx] = useState(null); // exercise name awaiting "remove?" confirmation
   const [weightIn, setWeightIn] = useState({});
   const [repsIn, setRepsIn] = useState({});
   const [durationIn, setDurationIn] = useState({});
@@ -479,6 +480,25 @@ export function Train({ profile, workouts, session, setSession, onFinish, onDisc
     }));
   };
 
+  // Take an exercise out of today's session (e.g. swapped T-bar row for the row machine). Its
+  // logged sets go with it, and anything supersetted with it is unlinked.
+  const removeExercise = (exName) => {
+    setSession((s) => ({
+      ...s,
+      exercises: s.exercises
+        .filter((e) => e.name !== exName)
+        .map((e) => (e.supersetWith === exName ? { ...e, supersetWith: null } : e)),
+    }));
+    setConfirmRemoveEx(null);
+    setOpenMenu(null);
+    if (linkingEx === exName) setLinkingEx(null);
+  };
+  // Nothing logged yet → remove straight away. Sets logged → ask first, since they'd be lost.
+  const requestRemoveExercise = (ex) => {
+    if (ex.sets.length === 0) removeExercise(ex.name);
+    else { setConfirmRemoveEx(ex.name); setOpenMenu(null); }
+  };
+
   const isPR = (exName, weight) => {
     const prevMax = Math.max(0, ...workouts.flatMap((w) => w.exercises.filter((e) => e.name === exName).flatMap((e) => e.sets.map((s) => s.weight))));
     return weight > prevMax;
@@ -569,6 +589,10 @@ export function Train({ profile, workouts, session, setSession, onFinish, onDisc
                 )}
                 {ex.supersetWith && <div className="mono" style={{ fontSize: 12, color: "var(--warn)" }}><Zap size={12} style={{ verticalAlign: -1, marginRight: 3 }} aria-hidden="true" />Superset with {ex.supersetWith}</div>}
               </div>
+              <button onClick={() => requestRemoveExercise(ex)} aria-label={`Remove ${ex.name} from workout`} title="Remove exercise"
+                style={{ background: "none", border: "none", cursor: "pointer", minWidth: 44, minHeight: 44, display: "inline-flex", alignItems: "center", justifyContent: "center", color: "var(--ink-dim)" }}>
+                <Trash2 size={18} />
+              </button>
               <button onClick={() => setOpenMenu(openMenu === ex.name ? null : ex.name)} aria-label={`More options for ${ex.name}`} aria-expanded={openMenu === ex.name}
                 style={{ background: "none", border: "none", cursor: "pointer", minWidth: 44, minHeight: 44, display: "inline-flex", alignItems: "center", justifyContent: "center", color: "var(--ink-dim)" }}>
                 <MoreHorizontal size={20} />
@@ -586,6 +610,21 @@ export function Train({ profile, workouts, session, setSession, onFinish, onDisc
                   onClick={() => { setLinkingEx(linkingEx === ex.name ? null : ex.name); setOpenMenu(null); }}>
                   {ex.supersetWith ? "Change superset" : "Link as superset"}
                 </button>
+                <button className="atlas-btn-ghost" style={{ flex: 1, minHeight: 38, padding: "6px 0", fontSize: 12, color: "var(--rest)" }}
+                  onClick={() => requestRemoveExercise(ex)}>
+                  Remove exercise
+                </button>
+              </div>
+            )}
+            {confirmRemoveEx === ex.name && (
+              <div role="alertdialog" aria-label={`Remove ${ex.name}?`} style={{ marginTop: 8, padding: 10, borderRadius: 8, border: "1px solid var(--rest)", background: "rgba(255,107,129,0.08)" }}>
+                <div style={{ fontSize: 13, marginBottom: 8 }}>
+                  Remove {ex.name}? The {ex.sets.length} set{ex.sets.length === 1 ? "" : "s"} you logged for it will be deleted.
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button className="atlas-btn-ghost" style={{ flex: 1 }} onClick={() => setConfirmRemoveEx(null)}>Keep it</button>
+                  <button className="atlas-btn" style={{ flex: 1, background: "var(--rest)" }} onClick={() => removeExercise(ex.name)}>Remove</button>
+                </div>
               </div>
             )}
             {linkingEx === ex.name && (
@@ -624,8 +663,8 @@ export function Train({ profile, workouts, session, setSession, onFinish, onDisc
                 <span className="mono" style={{ flex: 1 }}>{formatSet(s, meta?.trackingType)}</span>
                 {s.type && s.type !== "normal" && <span className="pill" style={{ fontSize: 9, background: SET_TYPE_COLORS[s.type] + "22", color: SET_TYPE_COLORS[s.type] }}>{SET_TYPE_LABELS[s.type]}</span>}
                 {WEIGHT_REPS_TRACKING_TYPES.has(meta?.trackingType || "weight_reps") && isPR(ex.name, s.weight) && <Trophy size={14} color="var(--brass)" />}
-                <button onClick={() => removeSet(ex.name, i)} style={{ background: "none", border: "none", cursor: "pointer" }} aria-label={`Remove set ${i + 1} for ${ex.name}`}>
-                  <X size={14} color="var(--ink-dim)" />
+                <button onClick={() => removeSet(ex.name, i)} title="Delete set" style={{ background: "none", border: "none", cursor: "pointer", minWidth: 36, minHeight: 36, display: "inline-flex", alignItems: "center", justifyContent: "center", color: "var(--ink-dim)" }} aria-label={`Remove set ${i + 1} for ${ex.name}`}>
+                  <Trash2 size={16} />
                 </button>
               </div>
             ))}
