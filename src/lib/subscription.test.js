@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeSubscriptionState, isEntitled, describeSubscriptionState, OWNER_SUBSCRIPTION_STATE, isTrialEligible } from "./subscription";
+import { computeSubscriptionState, isEntitled, describeSubscriptionState, OWNER_SUBSCRIPTION_STATE, COMPLIMENTARY_SUBSCRIPTION_STATE, isTrialEligible } from "./subscription";
 
 describe("computeSubscriptionState", () => {
   it("undefined subscription -> loading", () => {
@@ -117,5 +117,13 @@ describe("isTrialEligible — one free trial per account", () => {
     for (const status of ["trialing", "active", "past_due", "canceled", "incomplete", "unpaid"]) {
       expect(isTrialEligible({ stripe_customer_id: "cus_1", status })).toBe(false);
     }
+  });
+});
+
+describe("COMPLIMENTARY_SUBSCRIPTION_STATE", () => {
+  it("is entitled like the owner but labelled as complimentary", () => {
+    expect(isEntitled(COMPLIMENTARY_SUBSCRIPTION_STATE)).toBe(true);
+    expect(COMPLIMENTARY_SUBSCRIPTION_STATE.type).toBe(OWNER_SUBSCRIPTION_STATE.type);
+    expect(describeSubscriptionState(COMPLIMENTARY_SUBSCRIPTION_STATE)).toBe("Asc3end+ Complimentary Access");
   });
 });

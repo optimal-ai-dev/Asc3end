@@ -71,6 +71,7 @@ const RECOMMENDED = [
 ];
 
 const OPTIONAL = [
+  ["PREMIUM_EMAILS", "Only needed to give specific people free, uncapped Asc3end+ without admin access"],
   ["VITE_SENTRY_DSN", "No remote error reporting without it — app still works, errors only go to the browser console"],
   ["VITE_POSTHOG_KEY", "Optional analytics beyond the built-in Supabase-based analytics_events"],
   ["VITE_POSTHOG_HOST", "Pairs with VITE_POSTHOG_KEY"],

@@ -20,7 +20,7 @@ import { supabaseAdmin } from "../lib/supabaseAdmin.js";
 import { checkRateLimit } from "../lib/rateLimit.js";
 import { getMonthlyUsage, incrementMonthlyUsage } from "../lib/monthlyUsage.js";
 import { computeSubscriptionState, isEntitled, OWNER_SUBSCRIPTION_STATE } from "../src/lib/subscription.js";
-import { isAdminUser } from "../lib/adminAccess.js";
+import { isAdminUser, isPremiumUser } from "../lib/adminAccess.js";
 import { canAccessFeature, isMeteredFeature, isUsageTracked, freeMonthlyLimit, plusMonthlyLimit, FEATURES } from "../src/lib/entitlements.js";
 import { buildAnthropicRequest } from "../lib/anthropicRequest.js";
 import { relayAnthropicStream } from "../lib/anthropicStream.js";
@@ -77,10 +77,11 @@ export default async function handler(req, res) {
   // request itself could even start.
   const { feature: requestedFeature } = req.body || {};
   const gated = requestedFeature === FEATURES.SCANNER || isMeteredFeature(requestedFeature);
-  const admin = isAdminUser(user);
+  // Owners (ADMIN_EMAILS) and comped members (PREMIUM_EMAILS) get the same uncapped Asc3end+ here.
+  const uncapped = isAdminUser(user) || isPremiumUser(user);
   const [rl, prefetchedSubscriptionState, prefetchedUsage] = await Promise.all([
     checkRateLimit(user.id, "claude", { windowSeconds: 60, maxRequests: 20 }),
-    gated && !admin ? getSubscriptionState(user.id) : null,
+    gated && !uncapped ? getSubscriptionState(user.id) : null,
     // Read eagerly so it's ready if needed; a failure is kept (not thrown) and handled below
     // exactly as before — fail closed for Free users, serve-but-don't-count for paying ones.
     gated ? getMonthlyUsage(user.id, requestedFeature).then((count) => ({ count }), (error) => ({ error })) : null,
@@ -109,9 +110,9 @@ export default async function handler(req, res) {
   let usageCountBeforeThisCall = null; // set only when this call should increment usage after success
 
   if (feature === FEATURES.SCANNER || meteredFeature) {
-    // Owners (ADMIN_EMAILS) get Asc3end+ with no monthly caps and no Stripe subscription. The
-    // per-minute rate limit above still applies to them.
-    const subscriptionState = admin ? OWNER_SUBSCRIPTION_STATE : prefetchedSubscriptionState;
+    // Owners (ADMIN_EMAILS) and comped members (PREMIUM_EMAILS) get Asc3end+ with no monthly caps
+    // and no Stripe subscription. The per-minute rate limit above still applies to them.
+    const subscriptionState = uncapped ? OWNER_SUBSCRIPTION_STATE : prefetchedSubscriptionState;
     const entitled = isEntitled(subscriptionState);
     const tracked = isUsageTracked(subscriptionState, feature);
     let currentUsage = 0;

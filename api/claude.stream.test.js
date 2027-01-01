@@ -10,7 +10,7 @@ vi.mock("../lib/supabaseAdmin.js", () => ({
   },
 }));
 vi.mock("../lib/rateLimit.js", () => ({ checkRateLimit: vi.fn(async () => ({ allowed: true })) }));
-vi.mock("../lib/adminAccess.js", () => ({ isAdminUser: () => false }));
+vi.mock("../lib/adminAccess.js", () => ({ isAdminUser: () => false, isPremiumUser: () => false }));
 vi.mock("../lib/monthlyUsage.js", () => ({
   getMonthlyUsage: vi.fn(async () => usage.count),
   incrementMonthlyUsage: vi.fn(async (_u, feature, prev) => { usage.increments.push([feature, prev + 1]); }),

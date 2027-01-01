@@ -248,6 +248,10 @@ the caller's verified Supabase auth email (`lib/adminAccess.js`); `/api/usage` r
 rate limit still applies. To set it up: Vercel → Project → Settings → Environment Variables →
 add `ADMIN_EMAILS` (comma-separated, e.g. `you@example.com`) for Production, then redeploy.
 
+To comp someone else without making them an admin, put their sign-in email in `PREMIUM_EMAILS`
+instead (same format). They get the same uncapped Asc3end+ ("Asc3end+ Complimentary Access") but
+never the owner-only `/api/admin-metrics`.
+
 ## Paywall
 Free (no card required, never expires): unlimited workout logging, unlimited nutrition tracking
 (manual entry + quick add + AI macro estimate), progress analytics, and `FREE_MONTHLY_LIMITS` (in
