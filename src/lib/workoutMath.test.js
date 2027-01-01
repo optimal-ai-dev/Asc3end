@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { localIso } from "./dateUtils";
 import {
   suggestNextTarget, evaluatePR, computeGamification, hasValidSets, validSets, computeStreak, computeWorkoutXp, workoutXpBreakdown,
   allTimePrEvents, previousSets, computeWeeklyMissions, computeChallengeProgress, CHALLENGE_TEMPLATES,
@@ -7,7 +8,7 @@ import {
 function isoDaysAgo(n) {
   const d = new Date();
   d.setDate(d.getDate() - n);
-  return d.toISOString().slice(0, 10);
+  return localIso(d);
 }
 function workout(daysAgo, exercises) {
   return { date: isoDaysAgo(daysAgo), exercises };
@@ -138,8 +139,8 @@ describe("computeGamification — XP is derived, never incremented imperatively"
 });
 
 describe("computeStreak", () => {
-  const todayStr = () => new Date().toISOString().slice(0, 10);
-  const daysAgoStr = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+  const todayStr = () => localIso();
+  const daysAgoStr = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return localIso(d); };
 
   it("is 0 with no workouts logged", () => {
     expect(computeStreak([])).toBe(0);

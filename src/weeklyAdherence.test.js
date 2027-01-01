@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
+import { localIso } from "./lib/dateUtils";
 import { weeklyAdherence } from "./lib/nutritionHelpers";
 
 function daysAgoIso(n) {
   const d = new Date();
   d.setDate(d.getDate() - n);
-  return d.toISOString().slice(0, 10);
+  return localIso(d);
 }
 
 const targets = { calories: 2000, protein: 150, carbs: 200, fat: 60 };

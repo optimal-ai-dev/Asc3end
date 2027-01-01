@@ -1,3 +1,4 @@
+import { localIso } from "./dateUtils.js";
 // Food database normalization, shared by api/food-search.js (server) and the Add Food sheet
 // (client). Two open sources feed it, both free:
 //   - USDA FoodData Central (public domain): generic foods with household measures
@@ -69,6 +70,16 @@ export function normalizeFdcFood(food) {
   };
 }
 
+// Search-a-licious sometimes returns brands as taxonomy tags ("xx:sanitarium") rather than the
+// label text ("Sanitarium"). The language prefix is dropped and the tag title-cased so the
+// app never shows a raw code like "Weet-Bix (xx:sanitarium)".
+export function cleanOffBrand(raw) {
+  const s = String(raw || "").trim();
+  const tag = s.match(/^[a-z]{2}:(.+)$/);
+  if (!tag) return s || null;
+  return tag[1].replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).trim() || null;
+}
+
 export function normalizeOffProduct(p) {
   if (!p) return null;
   const name = (p.product_name || p.product_name_en || p.generic_name || "").trim();
@@ -91,7 +102,7 @@ export function normalizeOffProduct(p) {
     id: `off:${p.code || p._id || name}`,
     source: "off",
     name,
-    brand: (Array.isArray(p.brands) ? p.brands[0] || "" : String(p.brands || "").split(",")[0]).trim() || null,
+    brand: cleanOffBrand(Array.isArray(p.brands) ? p.brands[0] || "" : String(p.brands || "").split(",")[0]),
     // The pack size printed on the front ("1 L", "500 g") — with the brand, how people tell
     // apart near-identical products on a shelf.
     packSize: String(p.quantity || "").trim().slice(0, 24) || null,
@@ -445,7 +456,7 @@ export function searchHistory(entries, query) {
 export function frequentFoods(entries, today = new Date(), limit = 8) {
   const cutoff = new Date(today);
   cutoff.setDate(cutoff.getDate() - 60);
-  const iso = cutoff.toISOString().slice(0, 10);
+  const iso = localIso(cutoff);
   const counts = new Map();
   for (const e of entries || []) {
     if (e.date < iso) continue;

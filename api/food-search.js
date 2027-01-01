@@ -117,6 +117,9 @@ async function searchFoods(q, country) {
   return {
     results: await withFuzzyFallback(rankResults(foods, parsed), parsed),
     partial: failed.length > 0,
+    // Which upstream searches failed (names only, e.g. ["offWorld"]), so a "some databases
+    // didn't respond" report can be traced from the browser's network tab without server logs.
+    failedSources: failed,
     allFailed: failed.length === names.length,
   };
 }
