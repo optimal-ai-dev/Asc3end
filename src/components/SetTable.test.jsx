@@ -61,4 +61,32 @@ describe("SetTable", () => {
     act(() => byLabel("Un-log set 1 of Bench").click());
     expect(onRemove).toHaveBeenCalledWith(0);
   });
+
+  it("deletes a logged set from its bin button", () => {
+    const onRemove = vi.fn();
+    render({ sets: [{ weight: 80, reps: 8, type: "normal" }, { weight: 80, reps: 7, type: "normal" }], onRemove });
+    act(() => byLabel("Delete set 2 of Bench").click());
+    expect(onRemove).toHaveBeenCalledWith(1);
+  });
+
+  it("drops a pending row, keeping the typed values on the rows below", () => {
+    render({});
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(3);
+    const input = byLabel("Set 3 weight in kg for Bench");
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "90");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => byLabel("Delete set 2 of Bench").click());
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+    expect(byLabel("Set 2 weight in kg for Bench").value).toBe("90");
+  });
+
+  it("can drop every pending row and add one back", () => {
+    render({ targetSets: 1 });
+    act(() => byLabel("Delete set 1 of Bench").click());
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(0);
+    act(() => [...container.querySelectorAll("button")].find((b) => b.textContent.includes("Add set")).click());
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+  });
 });
