@@ -22,6 +22,9 @@
 // Never derived from a `subscriptions` row — only the server decides it (lib/adminAccess.js, from
 // the verified auth email vs ADMIN_EMAILS), and the client uses it only when /api/usage says so.
 export const OWNER_SUBSCRIPTION_STATE = Object.freeze({ type: "owner", status: "active" });
+// A PREMIUM_EMAILS member: entitled exactly like the owner (same type, so every gate treats them
+// the same), only labelled differently in billing UI.
+export const COMPLIMENTARY_SUBSCRIPTION_STATE = Object.freeze({ type: "owner", status: "active", complimentary: true });
 
 export function computeSubscriptionState(subscription) {
   if (subscription === undefined) return { type: "loading" };
@@ -76,7 +79,7 @@ export function describeSubscriptionState(state) {
     case "loading": return "Checking subscription…";
     case "error": return state.message || "Couldn't check subscription status.";
     case "demo": return "Asc3end+ Demo Access";
-    case "owner": return "Asc3end+ Owner Access";
+    case "owner": return state.complimentary ? "Asc3end+ Complimentary Access" : "Asc3end+ Owner Access";
     case "free": return "Free plan";
     case "paid": {
       const planLabel = state.plan === "annual" ? "Annual" : state.plan === "monthly" ? "Monthly" : "";

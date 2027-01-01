@@ -6,7 +6,7 @@
 
 import { supabaseAdmin } from "../lib/supabaseAdmin.js";
 import { currentMonthKey } from "../lib/monthlyUsage.js";
-import { isAdminUser } from "../lib/adminAccess.js";
+import { isAdminUser, isPremiumUser } from "../lib/adminAccess.js";
 
 const METERED_FEATURES = ["coach", "meals", "label", "scanner"];
 
@@ -41,7 +41,9 @@ export default async function handler(req, res) {
 
   // `owner` tells the client to show Asc3end+ for an ADMIN_EMAILS account. It only changes what
   // the UI displays; api/claude.js makes the same check itself before serving anything.
+  // `complimentary` is the same for a PREMIUM_EMAILS member, so the app labels it differently.
   if (isAdminUser(user)) usage.owner = true;
+  else if (isPremiumUser(user)) usage.complimentary = true;
 
   res.status(200).json(usage);
 }

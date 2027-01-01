@@ -5,7 +5,7 @@ import { supabase } from "./lib/supabase";
 import { logEvent } from "./lib/analytics";
 import { loadKeys, saveKey } from "./lib/storage";
 import { computeStreak, computeWorkoutXp } from "./lib/workoutMath";
-import { computeSubscriptionState, isEntitled, OWNER_SUBSCRIPTION_STATE, isTrialEligible } from "./lib/subscription";
+import { computeSubscriptionState, isEntitled, OWNER_SUBSCRIPTION_STATE, COMPLIMENTARY_SUBSCRIPTION_STATE, isTrialEligible } from "./lib/subscription";
 import { isStaleSession, isValidSession } from "./lib/session";
 import {
   isValidCustomExercise, isValidWorkout, isValidFoodEntry, isValidWeightEntry, isValidWaterEntry, isValidMyFood, isValidFavorite,
@@ -344,11 +344,13 @@ function AppScreens() {
   // The one authoritative entitlement computation — everything that used to check
   // `subscription.status === "active" || "trialing"` ad hoc now derives from this single object,
   // so free/demo/paid can't quietly drift apart or contradict each other across components.
-  // usage.owner comes from /api/usage (ADMIN_EMAILS, checked server-side). It only affects what the
-  // UI shows — api/claude.js re-checks the caller itself before serving anything.
+  // usage.owner / usage.complimentary come from /api/usage (ADMIN_EMAILS / PREMIUM_EMAILS, checked
+  // server-side). They only affect what the UI shows — api/claude.js re-checks the caller itself before serving anything.
   const subscriptionState = useMemo(
-    () => (usage.owner ? OWNER_SUBSCRIPTION_STATE : computeSubscriptionState(subscription)),
-    [subscription, usage.owner],
+    () => (usage.owner ? OWNER_SUBSCRIPTION_STATE
+      : usage.complimentary ? COMPLIMENTARY_SUBSCRIPTION_STATE
+      : computeSubscriptionState(subscription)),
+    [subscription, usage.owner, usage.complimentary],
   );
   const isPremium = isEntitled(subscriptionState);
   // Demo and owner access have no Stripe customer, so there's no billing portal to open.
