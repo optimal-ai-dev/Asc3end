@@ -3,6 +3,7 @@
 // function here takes plain data in and returns plain data out.
 
 import { classifyDayAdherence } from "./nutritionMath";
+import { localIso, parseIsoDate } from "./dateUtils";
 
 export const REP_RANGES = {
   muscle_growth: [8, 12],
@@ -91,9 +92,9 @@ export function computeStreak(workouts) {
   const dates = new Set((workouts || []).map((w) => w.date));
   let s = 0;
   let d = new Date();
-  const todayKey = new Date().toISOString().slice(0, 10);
+  const todayKey = localIso();
   while (true) {
-    const key = d.toISOString().slice(0, 10);
+    const key = localIso(d);
     if (dates.has(key)) { s++; d.setDate(d.getDate() - 1); }
     else if (s === 0 && key === todayKey) { d.setDate(d.getDate() - 1); continue; }
     else break;
@@ -210,10 +211,10 @@ export function allTimePrEvents(workouts) {
 }
 
 function startOfWeekIso(date) {
-  const d = new Date(date);
+  const d = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? parseIsoDate(date) : new Date(date);
   d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() - d.getDay());
-  return d.toISOString().slice(0, 10);
+  return localIso(d);
 }
 
 // Four short, always-fresh weekly missions recomputed live from Sunday to Sunday — deliberately
@@ -273,7 +274,7 @@ export function computeChallengeProgress(challenge, workouts, nutrition, nutriti
   const startIso = challenge.startDate;
   const startMs = toUtcMs(startIso);
   const endIso = new Date(startMs + (template.durationDays - 1) * 86400000).toISOString().slice(0, 10);
-  const todayIso = new Date().toISOString().slice(0, 10); // same convention as todayStr()
+  const todayIso = localIso(); // same convention as todayStr()
   const daysElapsed = Math.min(template.durationDays, Math.max(1, Math.floor((toUtcMs(todayIso) - startMs) / 86400000) + 1));
 
   const inWindow = (w) => w.date >= startIso && w.date <= endIso;
@@ -296,4 +297,22 @@ export function computeChallengeProgress(challenge, workouts, nutrition, nutriti
   const completed = current >= template.targetValue;
   const expired = daysElapsed >= template.durationDays;
   return { template, current, target: template.targetValue, daysElapsed, durationDays: template.durationDays, completed, expired, finished: completed || expired, endIso };
+}
+
+// Recent sessions as the Coach sees them: every exercise with the sets actually logged
+// ("Barbell Bench Press 60kg×8, 60kg×8"). Exercises added but never logged are left out, so the
+// Coach neither claims you trained them nor says it can't see your numbers. Previously only
+// exercise names were sent, and the Coach told people it had no weights or reps to go on.
+export function summarizeRecentWorkouts(workouts, count = 3) {
+  return [...(workouts || [])]
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    .slice(-count)
+    .map((w) => {
+      const lines = (w.exercises || [])
+        .filter(hasValidSets)
+        .map((e) => `${e.name} ${validSets(e).map((st) => `${st.weight}kg×${st.reps}`).join(", ")}`);
+      return lines.length ? `${w.date}: ${lines.join("; ")}` : null;
+    })
+    .filter(Boolean)
+    .join(" | ");
 }

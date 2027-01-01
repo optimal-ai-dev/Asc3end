@@ -10,6 +10,7 @@ import {
 import { EXERCISES, MUSCLE_GROUPS } from "./exerciseData";
 import { classifyDayAdherence, getNutritionTargets } from "./lib/nutritionMath";
 import { ADHERENCE_COLOR, ADHERENCE_LABEL } from "./lib/nutritionHelpers";
+import { localIso, parseIsoDate } from "./lib/dateUtils";
 
 /* muscleReadiness/the body figures are imported from the same modules the Home tab uses rather
    than reimplemented here so the full map on this page can never drift out of sync with the
@@ -173,7 +174,7 @@ function consistencyGrid(workouts, weeks = 12) {
   start.setDate(start.getDate() - (weeks * 7 - 1));
   const days = [];
   for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-    const iso = new Date(d).toISOString().slice(0, 10);
+    const iso = localIso(d);
     days.push({ date: iso, count: setsByDate.get(iso) || 0, future: new Date(d) > today });
   }
   return days;
@@ -230,12 +231,12 @@ function monthRange(monthKey) {
   const [year, month] = monthKey.split("-").map(Number);
   const start = new Date(year, month - 1, 1);
   const end = new Date(year, month, 0); // day 0 of next month = last day of this month
-  const toIso = (d) => d.toISOString().slice(0, 10);
+  const toIso = (d) => localIso(d);
   return {
     startIso: toIso(start), endIso: toIso(end),
     daysInMonth: end.getDate(),
     label: start.toLocaleDateString(undefined, { month: "long", year: "numeric" }),
-    isCurrentMonth: monthKey === new Date().toISOString().slice(0, 7),
+    isCurrentMonth: monthKey === localIso().slice(0, 7),
   };
 }
 
@@ -298,10 +299,10 @@ function historicalPrEvents(workouts) {
 function monthlyAdherenceSummary(nutrition, targets, startIso, endIso, daysInMonth) {
   const counts = { good: 0, partial: 0, off: 0, none: 0 };
   for (let i = 0; i < daysInMonth; i++) {
-    const d = new Date(startIso);
+    const d = parseIsoDate(startIso);
     d.setDate(d.getDate() + i);
     if (d > new Date()) break; // don't count future days of the current month as "nothing logged"
-    const iso = d.toISOString().slice(0, 10);
+    const iso = localIso(d);
     const dayFoods = nutrition.filter((n) => n.date === iso);
     counts[classifyDayAdherence(dayFoods, targets)]++;
   }
@@ -544,10 +545,10 @@ export default function Progress({ profile, workouts, weightlog, customExercises
     // general fitness: trajectory is about showing up, not a number on a lift or scale.
     const byWeek = new Map();
     workouts.forEach((w) => {
-      const d = new Date(w.date);
+      const d = parseIsoDate(w.date);
       const weekStart = new Date(d);
       weekStart.setDate(d.getDate() - d.getDay());
-      const key = weekStart.toISOString().slice(0, 10);
+      const key = localIso(weekStart);
       byWeek.set(key, (byWeek.get(key) || 0) + 1);
     });
     const weeks = [...byWeek.entries()].sort(([a], [b]) => new Date(a) - new Date(b)).slice(-8);

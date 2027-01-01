@@ -1,4 +1,5 @@
 import React from "react";
+import { localIso } from "./lib/dateUtils";
 import { createRoot } from "react-dom/client";
 import { describe, it, expect, afterEach } from "vitest";
 import { act } from "react";
@@ -22,7 +23,7 @@ function uid() { return Math.random().toString(36).slice(2); }
 function isoDaysAgo(n) {
   const d = new Date();
   d.setDate(d.getDate() - n);
-  return d.toISOString().slice(0, 10);
+  return localIso(d);
 }
 function workout(daysAgo, exerciseName, sets = [{ weight: 50, reps: 8, type: "working" }]) {
   return { id: uid(), date: isoDaysAgo(daysAgo), exercises: [{ name: exerciseName, sets }] };

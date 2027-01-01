@@ -8,6 +8,8 @@ import { remainingMonthlyUses, FEATURES } from "../lib/entitlements";
 import { isValidChatMessage } from "../lib/validation";
 import { EQUIPMENT_COLORS, POSE_TIPS, EXERCISES } from "../exerciseData";
 import { KEYS } from "../lib/storageKeys";
+import { summarizeRecentWorkouts } from "../lib/workoutMath";
+import { todayStr } from "../lib/dateUtils";
 import { callClaude, extractJSON } from "../lib/claudeClient";
 import {
   PLAN_PROMPT_VOCABULARY, COACHING_STYLES, TRAINING_PRINCIPLES, COACH_SAFETY_RULES,
@@ -331,7 +333,7 @@ Use "muscle" values only from: chest, back, shoulders, arms, legs, core. Use ${p
     setSending(true);
     logEvent("coach_message_sent", { isRetry: !!safeOverride });
     try {
-      const recent = workouts.slice(-3).map((w) => `${w.date}: ${w.exercises.map((e) => e.name).join(", ")}`).join(" | ");
+      const recent = summarizeRecentWorkouts(workouts);
       // Same getNutritionTargets() every other screen uses — so if the Coach ever references "your
       // target," it's the identical number Home/Food/Settings show, not a separately-derived one.
       const targets = getNutritionTargets(profile);
@@ -339,7 +341,7 @@ Use "muscle" values only from: chest, back, shoulders, arms, legs, core. Use ${p
       // name to address the athlete by (only the client-side synthetic greeting bubble did, and
       // that's stripped before sending), so it would invent a literal "[Name]" placeholder.
       // The athlete-specific part goes after the shared, cached instructions — see buildCoachSystem.
-      const system = buildCoachSystem(profile.coachingStyle, `Athlete profile: name=${profile.name || "there"}, goal=${GOAL_LABELS[profile.goal]}, experience=${profile.experience}, weight=${profile.weightKg}kg. Daily nutrition target (${targets.source}): ${targets.calories} kcal, ${targets.protein}g protein, ${targets.carbs}g carbs, ${targets.fat}g fat. Recent workouts: ${recent || "none logged"}.`);
+      const system = buildCoachSystem(profile.coachingStyle, `Athlete profile: name=${profile.name || "there"}, goal=${GOAL_LABELS[profile.goal]}, experience=${profile.experience}, weight=${profile.weightKg}kg. Daily nutrition target (${targets.source}): ${targets.calories} kcal, ${targets.protein}g protein, ${targets.carbs}g carbs, ${targets.fat}g fat. Today is ${todayStr()}. Recent workouts (weight × reps per set): ${recent || "none logged"}.`);
       // Strip the synthetic greeting (index 0) — it was never a real API turn, and including it
       // alongside a fake priming pair broke the API's requirement that roles strictly alternate
       // starting with "user", which is why the coach silently failed on every message before.

@@ -1,3 +1,4 @@
+import { localIso } from "./dateUtils";
 import { classifyDayAdherence } from "./nutritionMath";
 
 export const QUICK_FOODS = [
@@ -65,7 +66,7 @@ export function weeklyAdherence(nutrition, targets) {
   for (let i = 6; i >= 0; i--) {
     const d = new Date();
     d.setDate(d.getDate() - i);
-    const iso = d.toISOString().slice(0, 10);
+    const iso = localIso(d);
     const dayFoods = nutrition.filter((n) => n.date === iso);
     const level = classifyDayAdherence(dayFoods, targets);
     days.push({ date: iso, level, weekday: d.toLocaleDateString(undefined, { weekday: "narrow" }) });

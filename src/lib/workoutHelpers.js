@@ -1,6 +1,8 @@
 import {
   EXERCISES, MUSCLE_GROUPS, MUSCLE_REGIONS, READINESS_MUSCLE_IDS, regionForExercise, SECONDARY_REGIONS_BY_POSE
 } from "../exerciseData";
+import { hasValidSets, validSets } from "./workoutMath";
+import { parseIsoDate } from "./dateUtils";
 
 export const SET_TYPES = ["normal", "warmup", "drop", "failure"];
 export const SET_TYPE_LABELS = { normal: "Normal", warmup: "Warm-up", drop: "Drop Set", failure: "Failure" };
@@ -76,15 +78,18 @@ export function muscleRecovery(workouts, customExercises = []) {
   MUSCLE_GROUPS.forEach((m) => (status[m] = { hours: Infinity, lastDate: null, recentSets: 0, recentSessions: 0 }));
   const allEx = [...EXERCISES, ...customExercises];
   workouts.forEach((w) => {
-    const t = new Date(w.date).getTime();
+    const t = parseIsoDate(w.date).getTime();
     const hrs = (now - t) / 3600000;
     const hitThisWorkout = new Set();
     w.exercises.forEach((e) => {
+      // An exercise added to the session but never logged didn't train anything, so it mustn't
+      // mark its muscle as fatigued (it used to, turning every muscle red after one logged set).
+      if (!hasValidSets(e)) return;
       const ex = allEx.find((x) => x.name === e.name);
       if (!ex) return;
       if (hrs < status[ex.muscle].hours) { status[ex.muscle].hours = hrs; status[ex.muscle].lastDate = w.date; }
       // "Recent" = last 7 days, used to show actual training load rather than just a single last-session snapshot.
-      if (hrs <= 168) { status[ex.muscle].recentSets += e.sets.length; hitThisWorkout.add(ex.muscle); }
+      if (hrs <= 168) { status[ex.muscle].recentSets += validSets(e).length; hitThisWorkout.add(ex.muscle); }
     });
     hitThisWorkout.forEach((m) => status[m].recentSessions++);
   });
@@ -147,17 +152,18 @@ export function muscleReadiness(workouts, customExercises = []) {
   READINESS_MUSCLE_IDS.forEach((id) => (status[id] = { hours: Infinity, lastDate: null, recentSets: 0, recentSessions: 0 }));
   const allEx = [...EXERCISES, ...customExercises];
   (workouts || []).forEach((w) => {
-    const t = new Date(w.date).getTime();
+    const t = parseIsoDate(w.date).getTime();
     const hrs = (now - t) / 3600000;
     const hitThisWorkout = new Set();
     (w.exercises || []).forEach((e) => {
+      if (!hasValidSets(e)) return; // added but never logged: trained nothing (see muscleRecovery)
       const ex = allEx.find((x) => x.name === e.name);
       const regionId = regionForExercise(ex);
       if (!regionId) return;
       const s = status[regionId];
       if (hrs < s.hours) { s.hours = hrs; s.lastDate = w.date; }
       // "Recent" = last 7 days, same window muscleRecovery always used.
-      if (hrs <= 168) { s.recentSets += (e.sets || []).length; hitThisWorkout.add(regionId); }
+      if (hrs <= 168) { s.recentSets += validSets(e).length; hitThisWorkout.add(regionId); }
       (SECONDARY_REGIONS_BY_POSE[ex?.pose] || []).forEach((secId) => {
         const secStatus = status[secId];
         if (secStatus && hrs < secStatus.hours) { secStatus.hours = hrs; secStatus.lastDate = w.date; }
