@@ -69,7 +69,10 @@ const lucene = (text) => text.replace(/([+\-!(){}[\]^"~*?:\\/&|])/g, "\\$1");
 // misspelled brand and product names the client's food-word spellcheck can't know about.
 function offSearch(text, countryTag, fuzzy = false) {
   const terms = fuzzy ? text.split(/\s+/).map((w) => (w.length >= 5 ? `${lucene(w)}~1` : lucene(w))).join(" ") : lucene(text);
-  const q = countryTag ? `${terms} countries_tags:"${countryTag}"` : terms;
+  // Search-a-licious calls this field `countries` (values like "en:australia"). The old
+  // `countries_tags` name is rejected with a 400, which made every local-products search fail
+  // and showed "Some food databases didn't respond" on every search.
+  const q = countryTag ? `${terms} countries:"${countryTag}"` : terms;
   const url = `${OFF_SEARCH}?q=${encodeURIComponent(q)}&langs=en&page_size=24&fields=${OFF_FIELDS}`;
   return getJson(url, { headers: { "User-Agent": USER_AGENT } }).then((d) => d.hits || []);
 }
